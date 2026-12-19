@@ -51,6 +51,8 @@ jobs:
     name: Deploy Frontend
     needs: validate
     runs-on: ubuntu-latest
+    # Pull requests validate only; the live site is published from main.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read
       pages: write

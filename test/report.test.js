@@ -8,8 +8,13 @@ const vm = require('node:vm');
 
 const js = (f) => fs.readFileSync(path.join(__dirname, '..', 'frontend', 'js', f), 'utf8');
 const ctx = vm.createContext({ console, fetch: async () => { throw new Error('no network in tests'); } });
-vm.runInContext(js('data.js') + '\n' + js('api.js'), ctx);
-const { getShowUrl, generateMockReport, api, MOCK_VIEWING_HISTORY, MOCK_USER } = ctx;
+// Top-level const/let in a vm script are lexical: they never become properties of
+// the context object, so read them back with a final expression in the same script.
+const { getShowUrl, generateMockReport, api, MOCK_VIEWING_HISTORY, MOCK_USER } = vm.runInContext(
+  js('data.js') + '\n' + js('api.js')
+    + '\n;({ getShowUrl, generateMockReport, api, MOCK_VIEWING_HISTORY, MOCK_USER });',
+  ctx,
+);
 
 test('report carries the fields the reports view reads', () => {
   const r = generateMockReport('weekly');
@@ -34,7 +39,8 @@ test('an empty period returns a zeroed report, not a crash', () => {
   const r = generateMockReport('weekly', []);
   assert.equal(r.total_episodes, 0);
   assert.equal(r.total_watch_time_minutes, 0);
-  assert.deepEqual(r.top_categories, []);
+  // Not deepEqual: the array was created in the vm's realm, so its prototype differs.
+  assert.equal(r.top_categories.length, 0);
   assert.equal(r.user_id, MOCK_USER.id);
   assert.ok(!Number.isNaN(Date.parse(r.start_date)));
 });
